@@ -15,6 +15,8 @@ const PAGES = new Set(['/', '/signout', '/password']);
 const ASSETS = {'/signin.css': 'text/css; charset=utf-8', '/signin.js': 'text/javascript; charset=utf-8',
   '/setup.css': 'text/css; charset=utf-8', '/setup.js': 'text/javascript; charset=utf-8'};
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// A login made by Jobcerta Setup without a temporary password: no password matches it until one is set.
+const NO_PASSWORD = '!awaiting-password';
 
 /**
  * @param {object} o
@@ -26,8 +28,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * @param {boolean} [o.secure]      HTTPS: cookies are Secure
  * @param {boolean} [o.trustedProxy] read the client address from X-Forwarded-For (loopback proxy only)
  * @param {number} [o.passwordMin]
+ * @param {string} [o.setupKey]     Jobcerta Setup's key for /api/service/setup-*; those routes are off without it
  */
-function createApp({store, config, serviceKeys = {}, origin = '', cookieDomain = '', secure = false, trustedProxy = false, passwordMin = PASSWORD_MIN}) {
+function createApp({store, config, serviceKeys = {}, origin = '', cookieDomain = '', secure = false, trustedProxy = false, passwordMin = PASSWORD_MIN,
+  setupKey = ''}) {
   const apps = new Map(config.apps.map(a => [a.id, a]));
   const dummyHash = hashPassword('x'.repeat(24), 1); // equal work for unknown emails
   const cookie = (value, maxAge) => `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`
@@ -73,6 +77,14 @@ function createApp({store, config, serviceKeys = {}, origin = '', cookieDomain =
     if (method === 'GET' && route === '/setup') return file(res, 'setup.html', 'text/html; charset=utf-8');
     if (method === 'GET' && ASSETS[route]) return file(res, route.slice(1), ASSETS[route]);
     if (route === '/api/health' && method === 'GET') return send(res, {ok: true});
+
+    // Jobcerta Setup, the onboarding app, gives a new firm's people their logins for every app on the firm's plan.
+    if (route.startsWith('/api/service/setup-')) {
+      need(method === 'POST', 405, 'Method not allowed.');
+      need(setupKey && setupKey.length >= 32, 503, 'Jobcerta Setup is not switched on for this sign-in service.');
+      need(sameSecret(/^Bearer (.+)$/.exec(String(req.headers.authorization || ''))?.[1] || '', setupKey), 401, 'Unknown service key.');
+      return send(res, await setupService(route, await readJson(req)));
+    }
 
     // Server to server: an app checks the session cookie a visitor brought it.
     if (route.startsWith('/api/service/')) {
@@ -193,6 +205,48 @@ function createApp({store, config, serviceKeys = {}, origin = '', cookieDomain =
       return send(res, await setupState(s));
     }
     throw new HttpError(404, 'Not found.');
+  }
+
+  /**
+   * Setup's two calls. setup-provision is /api/service/provision for any app Setup names: it gives or removes one
+   * person's access to that app at one firm. A new login made without a temporary password can't be used until a
+   * setup administrator (or the app's own user admin) gives it one; the answer says so with needsPassword.
+   * setup-accounts lists everyone with access at one firm, for Setup's verify step.
+   */
+  async function setupService(route, body) {
+    const tenantId = String(body.tenantId || '');
+    need(tenantId && tenantId.length <= 100, 400, 'Missing firm.');
+    if (route === '/api/service/setup-accounts') {
+      const rows = await store.tenantAccess(tenantId);
+      const byEmail = new Map();
+      for (const r of rows) {
+        const a = byEmail.get(r.email) || {email: r.email, displayName: r.display_name, needsPassword: !String(r.password_hash).startsWith('scrypt:'), apps: {}};
+        a.apps[r.app] = r.role;
+        byEmail.set(r.email, a);
+      }
+      return {accounts: [...byEmail.values()]};
+    }
+    if (route !== '/api/service/setup-provision') throw new HttpError(404, 'Not found.');
+    const app = apps.get(String(body.app || ''));
+    need(app, 400, `The sign-in service has no app "${String(body.app || '').slice(0, 40)}".`);
+    const email = String(body.email || '').trim().toLowerCase();
+    need(EMAIL.test(email) && email.length <= 254, 400, 'Enter a valid login email.');
+    let account = await store.accountByEmail(email), created = false;
+    if (body.active === false) {
+      if (account) { await store.revokeAccess(account.id, app.id, tenantId); await store.deleteSessions(account.id); }
+      return {accountId: account?.id || null, created, needsPassword: false};
+    }
+    const role = normaliseRole(app, body.role);
+    need(typeof role === 'string', 400, role.error);
+    const tenantName = String(body.tenantName || '').trim().slice(0, 200);
+    if (!account) {
+      need(!(await store.accountByEmailAnyState(email)), 409, 'That login is switched off in the sign-in service. Ask the system administrator.');
+      const passwordHash = typeof body.temporaryPassword === 'string' ? await hashPassword(body.temporaryPassword, passwordMin) : NO_PASSWORD;
+      account = await store.createAccount({email, displayName: String(body.displayName || '').trim().slice(0, 120), passwordHash, mustChangePassword: true});
+      created = true;
+    }
+    await store.grantAccess({accountId: account.id, app: app.id, tenantId, tenantName, role});
+    return {accountId: account.id, created, needsPassword: !String(account.password_hash).startsWith('scrypt:')};
   }
 
   async function setupState(s) {

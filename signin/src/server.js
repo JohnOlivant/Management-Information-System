@@ -18,6 +18,10 @@ for (const a of config.apps) {
   if (key) serviceKeys[a.id] = key;
 }
 
+// Jobcerta Setup (the onboarding app) gives new firms' people their logins with this key; off when unset.
+const setupKey = (env.SETUP_KEY || '').trim();
+if (setupKey && setupKey.length < 32) throw new Error('SETUP_KEY must be at least 32 characters.');
+
 let store, pool;
 if (env.DATABASE_URL) {
   const {Pool} = require('pg');
@@ -30,7 +34,7 @@ if (env.DATABASE_URL) {
 }
 
 const server = createApp({store, config, serviceKeys, origin, cookieDomain: env.COOKIE_DOMAIN || '',
-  secure: origin.startsWith('https://'), trustedProxy: trustedProxy === 'loopback'});
+  secure: origin.startsWith('https://'), trustedProxy: trustedProxy === 'loopback', setupKey});
 server.listen(Number(env.PORT || 3900), env.HOST || '127.0.0.1', () => console.log('Sign-in: ' + origin));
 const sweep = setInterval(() => store.deleteExpiredSessions().catch(e => console.error(e)), 3600000);
 sweep.unref();

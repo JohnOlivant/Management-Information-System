@@ -55,6 +55,9 @@ function memoryStore({now = () => Date.now()} = {}) {
       const a = {id: randomUUID(), email, display_name: displayName, password_hash: passwordHash, must_change_password: mustChangePassword, active, setup_admin: setupAdmin};
       accounts.set(a.id, a); return {...a};
     },
+    tenantAccess: async tenantId => access.filter(r => r.tenant_id === tenantId && accounts.get(r.account_id)?.active)
+      .map(r => { const a = accounts.get(r.account_id); return {email: a.email, display_name: a.display_name, password_hash: a.password_hash, app: r.app, role: r.role}; })
+      .sort((x, y) => x.email.localeCompare(y.email) || x.app.localeCompare(y.app)),
     grantAccess: async ({accountId, app, tenantId, tenantName = '', role = ''}) => {
       const row = access.find(r => r.account_id === accountId && r.app === app && r.tenant_id === tenantId);
       if (row) Object.assign(row, {tenant_name: tenantName, role});
