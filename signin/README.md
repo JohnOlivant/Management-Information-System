@@ -51,6 +51,7 @@ A temporary password must be changed before any app opens. Forgotten passwords a
 | `COOKIE_DOMAIN` | The parent domain all the apps share, e.g. `example.co.uk`, so the session cookie reaches every app |
 | `DATABASE_URL` | PostgreSQL, as `rule29_signin_app`. Without it the service runs the in-memory demo (refused when `NODE_ENV=production`) |
 | `SIGNIN_KEY_QUOTING`, `SIGNIN_KEY_SCHEDULING`, `SIGNIN_KEY_TIMESHEETS`, `SIGNIN_KEY_MIS` | Each app's service key, 32+ random characters, used by that app to check sessions |
+| `SETUP_KEY` | Jobcerta Setup's key (32+ random characters, the same value as `SIGNIN_SETUP_KEY` in Setup). Off when unset. See "Jobcerta Setup" below |
 | `APPS_FILE` | The apps file; defaults to `apps.json`. Production lists each app's real `homeUrl` (and any other `origins` it serves from) |
 | `TRUSTED_PROXY` | `loopback` behind a reverse proxy on the same machine, otherwise `none` |
 | `PORT`, `HOST` | Default `3900`, `127.0.0.1` |
@@ -104,6 +105,15 @@ An app's own user screen keeps working through two more calls, both limited to t
 
 - `signin.provision({email, displayName, tenantId, tenantName, role, active, temporaryPassword})` gives access at one firm (creating the login, with the temporary password, if it is new) or with `active: false` removes it and signs the person out. An existing login keeps its password.
 - `signin.resetPassword({email, tenantId, temporaryPassword})` works only for someone with access to that app at that firm, and signs them out everywhere.
+
+## Jobcerta Setup
+
+Jobcerta Setup, the onboarding app, gives a new firm's people their logins for every app on the firm's plan. It uses its own key (`SETUP_KEY`), not an app's, and two calls that, unlike an app's, may name any app in `apps.json`:
+
+- `POST /api/service/setup-provision` with `{tenantId, tenantName, email, displayName, app, role, active, temporaryPassword}`: like `provision`, but for the app named. The role is checked against that app's roles. A new login made **without** a temporary password can't be used until a setup administrator (Reset password on the setup page) or the app's own user screen gives it one; the answer's `needsPassword` says so. An existing login keeps its password.
+- `POST /api/service/setup-accounts` with `{tenantId}`: `{accounts: [{email, displayName, needsPassword, apps: {app: role}}]}` for every active login with access at that firm, for Setup's check that everyone has their logins.
+
+The firm id is Setup's id, the same in every app (one firm id across the suite).
 
 ## Moving an app's existing logins across
 

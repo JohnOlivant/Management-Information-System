@@ -165,6 +165,56 @@ function suite(name, makeStore) {
     } finally { await svc.close(); }
   });
 
+  test(`${name}: Jobcerta Setup gives logins for any app at a firm, and reads them back`, async () => {
+    const SETUP = 's'.repeat(40);
+    const {svc} = await fresh({setupKey: SETUP});
+    try {
+      const setup = (path, body, key = SETUP) => svc.call(path, {body, headers: {Authorization: 'Bearer ' + key}, bare: true});
+      // Only Setup's key; an app's key is not enough, and neither is a wrong one.
+      assert.equal((await setup('/api/service/setup-accounts', {tenantId: 'firm-7'}, KEYS.quoting)).status, 401);
+      assert.equal((await setup('/api/service/setup-accounts', {tenantId: 'firm-7'}, 'x'.repeat(40))).status, 401);
+      assert.equal((await svc.call('/api/service/setup-accounts', {method: 'GET', bare: true})).status, 405);
+      // A new login without a temporary password: made, but can't be used until a password is given.
+      const made = await setup('/api/service/setup-provision', {tenantId: 'firm-7', tenantName: 'Firm Seven', email: 'Kim@firm.test', displayName: 'Kim',
+        app: 'timesheets', role: 'worker'});
+      assert.equal(made.status, 200, JSON.stringify(made.body));
+      assert.equal(made.body.created, true);
+      assert.equal(made.body.needsPassword, true);
+      // The same person at the same firm in another app, with several roles where the app allows them.
+      const q = await setup('/api/service/setup-provision', {tenantId: 'firm-7', tenantName: 'Firm Seven', email: 'kim@firm.test', app: 'quoting', role: 'admin,estimator'});
+      assert.equal(q.body.created, false);
+      // An existing login keeps its password; one with a temporary password is ready to use.
+      assert.equal((await setup('/api/service/setup-provision', {tenantId: 'firm-7', email: 'owner@firm.test', app: 'finance', role: 'director', temporaryPassword: 'would overwrite!!'})).body.needsPassword, false);
+      assert.equal((await svc.signIn('owner@firm.test', PASSWORD)).status, 200);
+      const ready = await setup('/api/service/setup-provision', {tenantId: 'firm-7', email: 'lee@firm.test', app: 'scheduling', role: 'scheduler', temporaryPassword: 'temporary password 7'});
+      assert.equal(ready.body.needsPassword, false);
+      // Refusals: an app the sign-in doesn't have, a role the app doesn't have, no firm.
+      assert.match((await setup('/api/service/setup-provision', {tenantId: 'firm-7', email: 'kim@firm.test', app: 'hr', role: 'admin'})).body.error, /no app "hr"/);
+      assert.match((await setup('/api/service/setup-provision', {tenantId: 'firm-7', email: 'kim@firm.test', app: 'finance', role: 'admin'})).body.error, /no role "admin"/);
+      assert.equal((await setup('/api/service/setup-provision', {email: 'kim@firm.test', app: 'quoting', role: 'admin'})).status, 400);
+
+      const back = await setup('/api/service/setup-accounts', {tenantId: 'firm-7'});
+      assert.deepEqual(back.body.accounts, [
+        {email: 'kim@firm.test', displayName: 'Kim', needsPassword: true, apps: {quoting: 'estimator,admin', timesheets: 'worker'}},
+        {email: 'lee@firm.test', displayName: '', needsPassword: false, apps: {scheduling: 'scheduler'}},
+        {email: 'owner@firm.test', displayName: 'Owner', needsPassword: false, apps: {finance: 'director'}},
+      ]);
+      assert.equal((await svc.signIn('kim@firm.test', 'anything at all!')).status, 401, 'no password works until one is given');
+      // Removing access at the firm.
+      await setup('/api/service/setup-provision', {tenantId: 'firm-7', email: 'kim@firm.test', app: 'timesheets', active: false});
+      assert.deepEqual((await setup('/api/service/setup-accounts', {tenantId: 'firm-7'})).body.accounts[0].apps, {quoting: 'estimator,admin'});
+      assert.deepEqual((await setup('/api/service/setup-accounts', {tenantId: 'firm-8'})).body.accounts, []);
+    } finally { await svc.close(); }
+  });
+
+  test(`${name}: the Setup routes are off without a Setup key`, async () => {
+    const {svc} = await fresh();
+    try {
+      const r = await svc.call('/api/service/setup-accounts', {body: {tenantId: 'firm-7'}, headers: {Authorization: 'Bearer ' + KEYS.quoting}, bare: true});
+      assert.equal(r.status, 503);
+    } finally { await svc.close(); }
+  });
+
   test(`${name}: an app's user admin can add, change and remove access for its own firm`, async () => {
     const {svc} = await fresh();
     try {

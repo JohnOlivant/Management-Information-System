@@ -73,6 +73,10 @@ function pgStore(pool) {
     firms: async () => (await pool.query(
       `SELECT app, tenant_id, max(tenant_name) AS tenant_name FROM identity.app_access
         GROUP BY app, tenant_id ORDER BY app, max(tenant_name)`)).rows,
+    // Jobcerta Setup's read-back: every active login with access at one firm, in any app.
+    tenantAccess: async tenantId => (await pool.query(
+      `SELECT a.email, a.display_name, a.password_hash, x.app, x.role FROM identity.app_access x
+         JOIN identity.accounts a ON a.id = x.account_id WHERE x.tenant_id=$1 AND a.active ORDER BY a.email, x.app`, [tenantId])).rows,
     grantAccess: ({accountId, app, tenantId, tenantName = '', role = ''}) => pool.query(
       `INSERT INTO identity.app_access (account_id, app, tenant_id, tenant_name, role) VALUES ($1,$2,$3,$4,$5)
        ON CONFLICT (account_id, app, tenant_id) DO UPDATE SET tenant_name=EXCLUDED.tenant_name, role=EXCLUDED.role`,
