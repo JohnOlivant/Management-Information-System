@@ -220,7 +220,7 @@ function suite(name, makeStore) {
       assert.equal(r.status, 200);
       assert.deepEqual(r.body.people.map(p => p.email), ['crew@firm.test', 'new@firm.test', 'owner@firm.test']);
       const ts = r.body.apps.find(a => a.id === 'timesheets');
-      assert.deepEqual(ts.roles.map(x => x.id), ['worker', 'supervisor', 'payroll', 'admin']);
+      assert.deepEqual(ts.roles.map(x => x.id), ['worker', 'supervisor', 'operations', 'payroll', 'admin']);
       assert.deepEqual(ts.firms, [{tenantId: 'client-1', tenantName: 'Firm One'}]);
       assert.equal(r.body.apps.find(a => a.id === 'quoting').multipleRoles, true);
       assert.equal(r.body.people.find(p => p.email === 'owner@firm.test').access.length, 2);
