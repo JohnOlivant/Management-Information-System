@@ -68,7 +68,7 @@ The sign-in is where roles live. Each app reads the role from the session it che
 | Management Information | `admin`, `viewer` | No |
 | Quoting | `estimator`, `approver`, `rate_admin`, `accounts`, `operations`, `admin` | Yes, stored as a comma-separated list |
 | Scheduling | `scheduler`, `admin` | No |
-| Timesheets | `worker`, `supervisor`, `payroll`, `admin` | No |
+| Timesheets | `worker`, `supervisor`, `operations`, `payroll`, `admin` | No |
 
 Firms are listed per app from the access that already exists; a new one is added by typing the id that app uses for it (`company_id` in Quoting, `client_id` in Timesheets and Scheduling). Taking access away, or switching a login off, signs the person out everywhere; a role change reaches the apps within 30 seconds.
 
