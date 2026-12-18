@@ -39,6 +39,15 @@
       "homeUrl": "http://localhost:3000/"
     },
     {
+      "id": "jobs",
+      "name": "Job Management",
+      "tagline": "Progress, site diary, photos and issues on every job",
+      "mark": "JM",
+      "accent": "#2f6fd6",
+      "accentInk": "#ffffff",
+      "homeUrl": "http://localhost:3006/"
+    },
+    {
       "id": "finance",
       "name": "Finance Control Centre",
       "tagline": "Monthly KPIs, cash and health from your Xero ledger",
