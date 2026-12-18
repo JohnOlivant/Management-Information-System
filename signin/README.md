@@ -14,7 +14,7 @@ npm install
 npm run demo        # http://localhost:3900, in-memory demo accounts, password demo-password-1
 ```
 
-Try `http://localhost:3900/?app=quoting`, `?app=scheduling`, `?app=timesheets` or `?app=mis`. Without `?app` the page signs people in and then lists the apps they can open.
+Try `http://localhost:3900/?app=quoting`, `?app=scheduling`, `?app=timesheets`, `?app=jobs` or `?app=mis`. Without `?app` the page signs people in and then lists the apps they can open.
 
 | Demo account | Opens |
 | --- | --- |
@@ -50,7 +50,7 @@ A temporary password must be changed before any app opens. Forgotten passwords a
 | `SIGNIN_ORIGIN` | This service's own address, e.g. `https://signin.example.co.uk`. Browser posts from any other address are refused. Must be https in production |
 | `COOKIE_DOMAIN` | The parent domain all the apps share, e.g. `example.co.uk`, so the session cookie reaches every app |
 | `DATABASE_URL` | PostgreSQL, as `rule29_signin_app`. Without it the service runs the in-memory demo (refused when `NODE_ENV=production`) |
-| `SIGNIN_KEY_QUOTING`, `SIGNIN_KEY_SCHEDULING`, `SIGNIN_KEY_TIMESHEETS`, `SIGNIN_KEY_MIS` | Each app's service key, 32+ random characters, used by that app to check sessions |
+| `SIGNIN_KEY_QUOTING`, `SIGNIN_KEY_SCHEDULING`, `SIGNIN_KEY_TIMESHEETS`, `SIGNIN_KEY_JOBS`, `SIGNIN_KEY_MIS` | Each app's service key, 32+ random characters, used by that app to check sessions |
 | `APPS_FILE` | The apps file; defaults to `apps.json`. Production lists each app's real `homeUrl` (and any other `origins` it serves from) |
 | `TRUSTED_PROXY` | `loopback` behind a reverse proxy on the same machine, otherwise `none` |
 | `PORT`, `HOST` | Default `3900`, `127.0.0.1` |

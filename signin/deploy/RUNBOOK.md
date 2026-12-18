@@ -105,6 +105,21 @@ sudo -u postgres psql -P pager=off -d rule29_signin -c "UPDATE identity.accounts
 
 It should print `UPDATE 1`. Then open https://signin.rule29.co.uk/setup (or **People and apps** on the sign-in's app list). Anyone else who should use it can be ticked **Can use this setup page** there.
 
+## 7. Adding Job Management to a sign-in that is already running
+
+`install.sh` keeps the server's own `/etc/signin/apps.json` and `/etc/signin/app.env`, so a sign-in installed before Job Management needs two edits once. On the server:
+
+1. Add a key: `echo "SIGNIN_KEY_JOBS=$(openssl rand -hex 32)" | sudo tee -a /etc/signin/app.env >/dev/null`
+2. `sudoedit /etc/signin/apps.json` and add Job Management to the `apps` list, with its real address:
+
+   ```json
+   {"id": "jobs", "name": "Job Management", "tagline": "Progress, site diary, photos and issues on every job",
+    "mark": "JM", "accent": "#2f6fd6", "accentInk": "#ffffff", "homeUrl": "https://jobs.rule29.co.uk/"}
+   ```
+
+3. `sudo systemctl restart signin`, then give people their Job Management roles on the setup page. A person can hold several (Director, Contracts manager, Operations, Supervisor, Accounts, Administrator). The tenant ID is the company's ID in Job Management, which `first-admin.sh` there sets to the same ID it has in Quoting.
+4. Once Job Management is installed, `sudo bash connect-app.sh jobs` writes its `SIGNIN_URL` and key and restarts it.
+
 ## Keys and backups
 
 - Each app's key lives in two places: the `SIGNIN_KEY_<APP>` line in `/etc/signin/app.env` and that app's own `SIGNIN_KEY`. To change a key:
